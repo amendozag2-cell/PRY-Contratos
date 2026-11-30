@@ -4,7 +4,16 @@ from sqlalchemy import inspect, text
 
 from app.db import engine
 
-from .conftest import aplicar_migraciones, revertir_migraciones
+from .conftest import RAIZ, aplicar_migraciones, revertir_migraciones
+
+
+def _ultima_revision() -> str:
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    configuracion = Config(str(RAIZ / "alembic.ini"))
+    configuracion.set_main_option("script_location", str(RAIZ / "migrations"))
+    return ScriptDirectory.from_config(configuracion).get_current_head()
 
 
 def _tablas() -> set[str]:
@@ -13,7 +22,7 @@ def _tablas() -> set[str]:
 
 def test_revertir_y_volver_a_aplicar_todas_las_migraciones():
     tablas = _tablas()
-    assert {"seg_usuario", "con_contrato", "rag_fragmento", "con_contrapropuesta", "con_firma"} <= tablas
+    assert {"seg_usuario", "con_contrato", "rag_fragmento", "con_contrapropuesta", "con_firma", "con_hito"} <= tablas
 
     revertir_migraciones("base")
     assert _tablas() <= {"alembic_version"}
@@ -23,5 +32,5 @@ def test_revertir_y_volver_a_aplicar_todas_las_migraciones():
     with engine.connect() as conexion:
         version = conexion.execute(text("SELECT version_num FROM alembic_version")).scalar()
         roles = conexion.execute(text("SELECT count(*) FROM seg_rol")).scalar()
-    assert version.startswith("0008")
+    assert version == _ultima_revision()
     assert roles >= 3

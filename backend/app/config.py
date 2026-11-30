@@ -21,7 +21,12 @@ class Settings(BaseSettings):
     tessdata_prefix: str = ""
     idioma_ocr: str = "spa"
     dpi_ocr: int = 300
-
+    # Correos: además de la sintaxis, comprobar por DNS que el dominio exista y reciba correos
+    verificar_dominio_correo: bool = True
+    # Inicio de sesión con Google (identificador de cliente OAuth; vacío = desactivado)
+    google_client_id: str = ""
+    # Minutos que dura el paso de "completar registro" después de verificar la cuenta de Google
+    minutos_registro_externo: int = 15
     model_config = SettingsConfigDict(env_file="../.env", extra="ignore")
 
 

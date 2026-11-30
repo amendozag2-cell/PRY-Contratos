@@ -4,12 +4,14 @@ La estructura física la crea la migración 0001_avance1; estas clases la
 reflejan para que el código pueda consultarla.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     CHAR,
     BigInteger,
+    Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -83,6 +85,12 @@ class Parametro(ColumnasControl, Base):
     valor: Mapped[str] = mapped_column(String(255))
     tipo_dato: Mapped[str] = mapped_column(String(10))
     descripcion: Mapped[str | None] = mapped_column(String(255))
+    id_grupo: Mapped[int] = mapped_column(ForeignKey("cat_catalogo_detalle.id_catalogo_detalle"))
+    valor_minimo: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    valor_maximo: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    editable: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+
+    grupo: Mapped[CatalogoDetalle] = relationship(foreign_keys="Parametro.id_grupo", lazy="joined")
 
 
 # ------------------------------------------------------------------ seguridad
@@ -114,6 +122,19 @@ class Usuario(ColumnasControl, Base):
     def codigo_rol(self) -> str:
         return self.rol.codigo
 
+class IdentidadExterna(ColumnasControl, Base):
+    """Cuenta de Google vinculada a un usuario (inicio de sesión sin contraseña)."""
+
+    __tablename__ = "seg_identidad_externa"
+
+    id_identidad_externa: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id_usuario: Mapped[int] = mapped_column(ForeignKey("seg_usuario.id_usuario", ondelete="CASCADE"), index=True)
+    id_proveedor: Mapped[int] = mapped_column(ForeignKey("cat_catalogo_detalle.id_catalogo_detalle"))
+    sujeto: Mapped[str] = mapped_column(String(255))  # identificador estable de la cuenta en Google
+    correo: Mapped[str] = mapped_column(String(255))
+    fecha_ultimo_uso: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    usuario: Mapped[Usuario] = relationship(foreign_keys="IdentidadExterna.id_usuario", lazy="joined")
 
 # ------------------------------------------------------------------ contratos
 class Contrato(ColumnasControl, Base):
@@ -371,3 +392,90 @@ class Firma(ColumnasControl, Base):
     es_integra: Mapped[bool] = mapped_column()
     es_confiable: Mapped[bool] = mapped_column(server_default=text("false"))
     fecha_verificacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+class Hito(ColumnasControl, Base):
+    """Fecha u obligación crítica extraída de una cláusula (pago, entrega, vencimiento...)."""
+
+    __tablename__ = "con_hito"
+
+    id_hito: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id_clausula: Mapped[int] = mapped_column(
+        ForeignKey("con_clausula.id_clausula", ondelete="CASCADE"), index=True
+    )
+    id_tipo_hito: Mapped[int] = mapped_column(ForeignKey("cat_catalogo_detalle.id_catalogo_detalle"))
+    descripcion: Mapped[str] = mapped_column(String(255))
+    fecha_limite: Mapped[date | None] = mapped_column(Date)
+    fecha_cumplimiento: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+
+# ------------------------------------------------------- evaluación del modelo
+class CasoEvaluacion(ColumnasControl, Base):
+    """Cláusula etiquetada a mano para medir qué tan bien clasifica el modelo (conjunto de prueba)."""
+
+    __tablename__ = "eva_caso"
+
+    id_caso: Mapped[int] = mapped_column(Integer, primary_key=True)
+    codigo: Mapped[str] = mapped_column(String(20), unique=True)
+    titulo: Mapped[str | None] = mapped_column(String(255))
+    texto: Mapped[str] = mapped_column(Text)
+    id_rol_parte: Mapped[int] = mapped_column(ForeignKey("cat_catalogo_detalle.id_catalogo_detalle"))
+    id_tipo_contrato: Mapped[int | None] = mapped_column(ForeignKey("cat_catalogo_detalle.id_catalogo_detalle"))
+    id_nivel_esperado: Mapped[int] = mapped_column(ForeignKey("cat_nivel_riesgo.id_nivel_riesgo"))
+    id_categoria_esperada: Mapped[int | None] = mapped_column(
+        ForeignKey("cat_catalogo_detalle.id_catalogo_detalle")
+    )
+    documento_esperado: Mapped[str | None] = mapped_column(String(255))
+    articulo_esperado: Mapped[str | None] = mapped_column(String(60))
+    fuente: Mapped[str | None] = mapped_column(String(150))
+    validado_por: Mapped[str | None] = mapped_column(String(150))
+    observacion: Mapped[str | None] = mapped_column(Text)
+
+
+class EjecucionEvaluacion(ColumnasControl, Base):
+    """Una corrida del modelo sobre el conjunto de prueba, con o sin RAG, y sus métricas."""
+
+    __tablename__ = "eva_ejecucion"
+
+    id_ejecucion: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id_estado: Mapped[int] = mapped_column(ForeignKey("cat_catalogo_detalle.id_catalogo_detalle"))
+    descripcion: Mapped[str] = mapped_column(String(255))
+    usa_rag: Mapped[bool] = mapped_column(Boolean)
+    modelo_llm: Mapped[str] = mapped_column(String(60))
+    modelo_embedding: Mapped[str] = mapped_column(String(60))
+    top_k: Mapped[int] = mapped_column(SmallInteger)
+    similitud_minima: Mapped[Decimal] = mapped_column(Numeric(5, 4))
+    total_casos: Mapped[int] = mapped_column(Integer)
+    casos_procesados: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    metricas: Mapped[dict | None] = mapped_column(JSONB)
+    fecha_inicio: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    fecha_fin: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tiempo_total_ms: Mapped[int | None] = mapped_column(Integer)
+    mensaje_error: Mapped[str | None] = mapped_column(String(500))
+
+    estado_evaluacion: Mapped[CatalogoDetalle] = relationship(foreign_keys="EjecucionEvaluacion.id_estado",
+                                                              lazy="joined")
+
+
+class ResultadoEvaluacion(ColumnasControl, Base):
+    """Respuesta del modelo para un caso dentro de una ejecución."""
+
+    __tablename__ = "eva_resultado"
+
+    id_resultado: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id_ejecucion: Mapped[int] = mapped_column(ForeignKey("eva_ejecucion.id_ejecucion", ondelete="CASCADE"))
+    id_caso: Mapped[int] = mapped_column(ForeignKey("eva_caso.id_caso"), index=True)
+    id_nivel_esperado: Mapped[int] = mapped_column(ForeignKey("cat_nivel_riesgo.id_nivel_riesgo"))
+    id_nivel_obtenido: Mapped[int | None] = mapped_column(ForeignKey("cat_nivel_riesgo.id_nivel_riesgo"))
+    id_categoria_esperada: Mapped[int | None] = mapped_column(
+        ForeignKey("cat_catalogo_detalle.id_catalogo_detalle")
+    )
+    id_categoria_obtenida: Mapped[int | None] = mapped_column(
+        ForeignKey("cat_catalogo_detalle.id_catalogo_detalle")
+    )
+    explicacion: Mapped[str | None] = mapped_column(Text)
+    fragmentos: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    citas_invalidas: Mapped[int] = mapped_column(SmallInteger, default=0, server_default=text("0"))
+    recuperacion_correcta: Mapped[bool | None] = mapped_column(Boolean)
+    tiempo_ms: Mapped[int | None] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(String(500))

@@ -2,10 +2,12 @@
 
 Flujo:
 1. El usuario carga la versión final (PDF con los cambios acordados). Si el PDF aún no tiene
-   firmas, se le agrega una "Hoja de firmas electrónicas" donde se estampan los sellos.
-2. Cada parte firma: en la plataforma con su certificado .p12 (que se usa solo en memoria) o
+   firmas, se le agrega una "Hoja de firmas electrónicas" como respaldo para los sellos.
+2. El usuario firma: en la plataforma con su certificado .p12 (que se usa solo en memoria) o
    fuera de ella con FirmaEC, sobre el PDF descargado; en ese caso el usuario sube el PDF
    firmado y la plataforma verifica que sea continuación exacta del documento vigente.
+   En la plataforma, el sello se ubica sobre la línea de firma del titular en el contrato;
+   si no se encuentra, va a la hoja de firmas.
 3. Cada firma se verifica criptográficamente (integridad y confianza) y queda registrada en
    con_firma. El estado del documento se calcula en la vista vw_documento_firma_estado.
 """
@@ -57,6 +59,7 @@ from app.services.firma_pdf import (
     numero_firmas,
     preparar_documento,
     tiene_hoja_firmas,
+    ubicar_linea_firma,
     verificar_firmas,
 )
 from app.services.negociacion import _exigir_analizado
@@ -90,6 +93,15 @@ def obtener_documento(db: Session, contrato: Contrato) -> DocumentoFirma | None:
         .limit(1)
     )
 
+# Basta una firma (la del freelancer o la PYME): al firmar, el usuario confirma que todas las cláusulas
+# quedaron aprobadas, y la versión firmada pasa a ser la definitiva.
+FIRMAS_REQUERIDAS = 1
+CONTRATO_FIRMADO = "El contrato ya está firmado. La versión firmada es la definitiva y no se puede reemplazar"
+
+
+def _exigir_sin_firmar(db: Session, documento: DocumentoFirma | None) -> None:
+    if documento is not None and estado_documento(db, documento).estado_firma == "FIRMADO_COMPLETO":
+        raise ErrorFirma(CONTRATO_FIRMADO)
 
 def estado_documento(db: Session, documento: DocumentoFirma) -> EstadoDocumento:
     fila = db.execute(
@@ -257,9 +269,10 @@ def _registrar_fallo(db: Session, request: Request, usuario: Usuario, accion: st
 
 # ------------------------------------------------------------- operaciones
 def cargar_version_final(db: Session, request: Request, usuario: Usuario, contrato: Contrato, *,
-                         contenido: bytes, nombre_archivo: str, firmas_requeridas: int) -> DocumentoFirma:
-    """Registra la versión final negociada. Una carga nueva reemplaza a la anterior."""
+                         contenido: bytes, nombre_archivo: str) -> DocumentoFirma:
+    """Registra la versión final negociada. Una carga nueva reemplaza a la anterior mientras no esté firmada."""
     _exigir_analizado(db, contrato)
+    _exigir_sin_firmar(db, obtener_documento(db, contrato))
     previas = numero_firmas(contenido)
     preparado = contenido if previas else preparar_documento(contenido, contrato.nombre_archivo)
 
@@ -279,7 +292,7 @@ def cargar_version_final(db: Session, request: Request, usuario: Usuario, contra
             nombre_archivo=nombre_archivo[:255],
             ruta_archivo=ruta.as_posix(),
             hash_archivo=_hash(preparado),
-            numero_firmas_requeridas=firmas_requeridas,
+            numero_firmas_requeridas=FIRMAS_REQUERIDAS,
             usuario_creacion=usuario.id_usuario,
         )
         db.add(documento)
@@ -296,7 +309,6 @@ def cargar_version_final(db: Session, request: Request, usuario: Usuario, contra
                 "version": version,
                 "archivo": nombre_archivo,
                 "hash": documento.hash_archivo,
-                "firmas_requeridas": firmas_requeridas,
                 "firmas_previas": _resumen_firmas(verificadas),
                 "hoja_de_firmas": not previas,
             },
@@ -322,10 +334,8 @@ def firmar_documento(db: Session, request: Request, usuario: Usuario, contrato: 
         if estado.estado_firma == "INVALIDO":
             raise ErrorFirma("El documento tiene firmas no válidas. Cargue de nuevo la versión final")
         if estado.estado_firma == "FIRMADO_COMPLETO":
-            raise ErrorFirma("El documento ya tiene todas las firmas requeridas")
+            raise ErrorFirma(CONTRATO_FIRMADO)
         firmas = listar_firmas(db, documento)
-        if any(f.id_usuario == usuario.id_usuario for f, _, _ in firmas):
-            raise ErrorFirma("Ya firmaste este documento")
 
         cargado = leer_certificado_p12(certificado_p12, clave)
         if any(c.huella_sha256 == cargado.datos.huella_sha256 for _, c, _ in firmas):
@@ -337,11 +347,25 @@ def firmar_documento(db: Session, request: Request, usuario: Usuario, contrato: 
         nombre_campo = f"Firma{numero}"
         while nombre_campo in campos:
             nombre_campo += "_"
+
+        # El sello va sobre la línea de firma del titular en el contrato; si no se encuentra,
+        # en la hoja de firmas del final; y si tampoco hay hoja, la firma queda sin sello visible.
+        ubicacion = ubicar_linea_firma(actual, cargado.datos.nombre_titular, cargado.datos.identificacion_titular)
+        if ubicacion is not None:
+            pagina, caja = ubicacion
+            lugar_sello = "LINEA_DE_FIRMA"
+        elif tiene_hoja_firmas(actual):
+            pagina, caja = -1, caja_firma(numero)
+            lugar_sello = "HOJA_DE_FIRMAS"
+        else:
+            pagina, caja = -1, None
+            lugar_sello = "SIN_SELLO"
         firmado = firmar_pdf(
             actual, cargado,
             motivo=(motivo or "").strip()[:255] or MOTIVO_POR_DEFECTO,
             nombre_campo=nombre_campo,
-            caja=caja_firma(numero) if tiene_hoja_firmas(actual) else None,
+            caja=caja,
+            pagina=pagina,
         )
         ruta_nueva = _guardar(firmado)
         ruta_anterior = Path(documento.ruta_archivo)
@@ -364,6 +388,8 @@ def firmar_documento(db: Session, request: Request, usuario: Usuario, contrato: 
                 "huella": cargado.datos.huella_sha256,
                 "confiable": nueva.es_confiable,
                 "hash_documento": nueva.hash_documento,
+                "sello": lugar_sello,
+                "pagina_sello": pagina + 1 if pagina >= 0 else None,
             },
         )
         db.commit()
@@ -388,6 +414,7 @@ def registrar_firma_externa(db: Session, request: Request, usuario: Usuario, con
         raise ErrorFirma("Primero cargue la versión final del contrato")
     ruta_nueva: Path | None = None
     try:
+        _exigir_sin_firmar(db, documento)
         actual = _leer_vigente(db, documento)
         if not contenido.startswith(actual):
             raise ErrorFirma(

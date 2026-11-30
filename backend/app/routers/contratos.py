@@ -14,6 +14,8 @@ from app.constantes import (
     CAT_ROL_PARTE,
     CAT_TIPO_CONTRATO,
     FALLO,
+    PAR_MAX_CONTRATOS_DIARIOS,
+    ROL_ADMINISTRADOR,
 )
 from app.deps import DbSession, UsuarioActual
 from app.models import (
@@ -68,6 +70,7 @@ from app.services.negociacion import (
     listar_correos,
     responder_contrapropuesta,
 )
+from app.services.parametros import obtener_entero
 from app.services.procesamiento_pdf import renderizar_pagina
 from app.services.reporte import generar_reporte
 
@@ -75,6 +78,29 @@ router = APIRouter(prefix="/contratos", tags=["Contratos"])
 
 FIRMA_PDF = b"%PDF"
 
+
+
+def _exigir_cupo_diario(db, usuario: Usuario) -> None:
+    """Límite de contratos por día (parámetro MAX_CONTRATOS_DIARIOS). El administrador no tiene límite.
+
+    Se cuentan también los que el usuario quitó del historial, para que no se pueda esquivar el límite.
+    """
+    if usuario.codigo_rol == ROL_ADMINISTRADOR:
+        return
+    limite = obtener_entero(db, PAR_MAX_CONTRATOS_DIARIOS, 20)
+    zona = settings.zona_horaria
+    inicio_dia = func.timezone(zona, func.date_trunc("day", func.timezone(zona, func.now())))
+    subidos = db.scalar(
+        select(func.count(Contrato.id_contrato)).where(
+            Contrato.id_usuario == usuario.id_usuario, Contrato.fecha_creacion >= inicio_dia
+        )
+    )
+    if subidos >= limite:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"Llegaste al límite de {limite} contrato{'s' if limite != 1 else ''} por día. "
+            "Podrás subir más mañana",
+        )
 
 def _consulta_contratos():
     """Contratos con su estado de análisis, tipo y número de cláusulas."""
@@ -157,6 +183,7 @@ def listar_mis_contratos(usuario: UsuarioActual, db: DbSession):
 
 @router.post("", response_model=CargaContratoSalida, status_code=status.HTTP_201_CREATED)
 def cargar(
+
     request: Request,
     db: DbSession,
     usuario: UsuarioActual,
@@ -165,6 +192,7 @@ def cargar(
     rol_parte: Annotated[str | None, Form(description="Código del catálogo ROL_PARTE")] = None,
     contexto: Annotated[str | None, Form(description="Lo que el usuario dice que acordaron")] = None,
 ):
+    _exigir_cupo_diario(db, usuario)
     nombre_archivo = archivo.filename or "contrato.pdf"
     limite = settings.max_mb_contrato * 1024 * 1024
     contenido = archivo.file.read(limite + 1)

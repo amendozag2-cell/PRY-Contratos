@@ -7,6 +7,8 @@ interface AuthContextValue {
   cargando: boolean;
   iniciarSesion: (correo: string, clave: string) => Promise<void>;
   registrarse: (datos: RegistroDatos) => Promise<void>;
+  /** Abre la sesión con un token ya emitido por el backend (acceso con Google). */
+  entrarConToken: (token: string) => Promise<void>;
   cerrarSesion: () => void;
 }
 
@@ -44,13 +46,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await iniciarSesion(datos.correo, datos.clave);
   }
 
+  async function entrarConToken(token: string) {
+    localStorage.setItem("token", token);
+    await cargarPerfil();
+  }
+
   function cerrarSesion() {
     localStorage.removeItem("token");
     setUsuario(null);
   }
 
   return (
-    <AuthContext.Provider value={{ usuario, cargando, iniciarSesion, registrarse, cerrarSesion }}>
+    <AuthContext.Provider value={{ usuario, cargando, iniciarSesion, registrarse, entrarConToken, cerrarSesion }}>
       {children}
     </AuthContext.Provider>
   );

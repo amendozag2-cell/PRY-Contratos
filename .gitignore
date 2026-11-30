@@ -1,17 +1,29 @@
+# Secretos
 .env
-.venv/
-.vscode/
-backend/storage/
-corpus/fuentes/
-# Certificados de firma: NUNCA al repositorio
+*.env
+!.env.example
+
+# Certificados y llaves
 *.p12
 *.pfx
 *.key
 certificados_prueba/
 backend/certificados_confianza/
-*.p12
-*.pfx
-*.key
-certificados_prueba/
-backend/.pruebas_tmp/
+backend/certificados_revisar/
+
+# Archivos de usuarios y respaldos
+backend/storage/
+*.dump
+*.sql.gz
+respaldo*.sql
+contratos_demo.sql
+
+# Dependencias y compilados
+node_modules/
+.venv/
+__pycache__/
+dist/
 .pytest_cache/
+
+# Editor
+.vscode/

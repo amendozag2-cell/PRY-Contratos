@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { EncabezadoPagina } from "../components/Layout";
 import { api, getErrorMessage } from "../api/client";
 import type { OpcionCatalogo, PaginaAuditoria, ResumenAdministracion } from "../types";
 
@@ -67,15 +67,14 @@ export default function AdminAuditPage() {
     : [];
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      <header className="flex flex-wrap items-center justify-between gap-3 bg-white px-6 py-4 shadow-sm">
-        <h1 className="text-lg font-bold text-slate-800">Auditoría del sistema</h1>
-        <Link to="/" className="rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50">
-          ← Volver al panel
-        </Link>
-      </header>
+     <>
+      <EncabezadoPagina
+        migas={[{ texto: "Administración" }, { texto: "Auditoría" }]}
+        titulo="Auditoría del sistema"
+        descripcion="Bitácora inmutable de eventos: accesos, cargas, análisis, negociación y firmas."
+      />
 
-      <main className="mx-auto max-w-6xl space-y-6 p-6">
+      <main className="space-y-6 px-6 py-6">
         {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
 
         {tarjetas.length > 0 && (
@@ -158,6 +157,6 @@ export default function AdminAuditPage() {
           </div>
         </div>
       </main>
-    </div>
+    </>
   );
 }

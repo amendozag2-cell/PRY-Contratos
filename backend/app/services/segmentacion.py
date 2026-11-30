@@ -54,6 +54,13 @@ class Clausula:
     numero_pagina: int
     coordenadas: list[dict] = field(default_factory=list)
 
+# Viñetas de fuentes de símbolos (Wingdings, Symbol): el PDF las guarda en el área de uso privado
+# de Unicode y se ven como cuadros vacíos. Se reemplazan por una viñeta normal.
+PATRON_SIMBOLO = re.compile("[\ue000-\uf8ff]")
+
+
+def limpiar_simbolos(texto: str) -> str:
+    return PATRON_SIMBOLO.sub("•", texto)
 
 def es_encabezado(texto: str) -> bool:
     return bool(PATRON_ENCABEZADO.match(texto))
@@ -65,7 +72,7 @@ def _unir_texto(lineas: list[Linea]) -> str:
     anterior: tuple[int, int] | None = None
     for linea in lineas:
         clave = (linea.pagina, linea.bloque)
-        texto = linea.texto.strip()
+        texto = limpiar_simbolos(linea.texto.strip())
         if not partes:
             partes.append(texto)
         elif clave != anterior:

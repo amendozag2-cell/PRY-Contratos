@@ -48,6 +48,17 @@ class CorreoGenerado(BaseModel):
     asunto: str = Field(description="Asunto breve que mencione el contrato")
     cuerpo: str = Field(description="Texto completo del correo, sin markdown")
 
+class HitoExtraido(BaseModel):
+    """Fecha u obligación con plazo que aparece en una cláusula."""
+
+    clausula: int = Field(description="Número de la cláusula de donde sale")
+    tipo: Literal["PAGO", "ENTREGA", "VENCIMIENTO", "RENOVACION", "OBLIGACION"]
+    descripcion: str = Field(description="Qué hay que hacer y quién, en una oración breve")
+    fecha: str | None = Field(description="Fecha exacta AAAA-MM-DD si el contrato la indica; null si es relativa")
+
+class HitosExtraidos(BaseModel):
+    hitos: list[HitoExtraido]
+
 Formato = TypeVar("Formato", bound=BaseModel)
 
 _cliente: openai.OpenAI | None = None

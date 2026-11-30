@@ -109,7 +109,7 @@ export default function ModalFirma({ abierto, idContrato, nombreDocumento, onFir
 
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} className="mt-1" />
-          <span>Declaro que soy el titular del certificado, que revisé la versión final del contrato y que acepto firmarla electrónicamente.</span>
+          <span>Declaro que soy el titular del certificado, que revisé la versión final del contrato, que todas sus cláusulas quedaron aprobadas y que acepto firmarla electrónicamente. Una vez firmado, el contrato no se puede reemplazar.</span>
         </label>
 
         <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
