@@ -33,6 +33,7 @@ from app.models import (
 from app.services.auditoria import registrar_evento
 from app.services.catalogos import listar_detalles
 from app.services.negociacion import _exigir_analizado, _normas, _tipo_y_rol
+from app.services.segmentacion import limpiar_simbolos
 
 ZONA = timezone(timedelta(hours=-5), "ECT")  # Ecuador continental, sin horario de verano
 MARGEN = 50  # puntos (1 pt = 1/72 pulgada)
@@ -62,7 +63,7 @@ AVISO_LEGAL = (
 
 def _e(texto: str | None) -> str:
     """Escapa el texto para el HTML y respeta los saltos de línea."""
-    return escape(texto or "").replace("\n", "<br/>")
+    return escape(limpiar_simbolos(texto or "")).replace("\n", "<br/>")
 
 
 def _color(texto: str, color: str) -> str:

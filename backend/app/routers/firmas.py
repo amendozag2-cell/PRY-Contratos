@@ -26,8 +26,6 @@ from app.services.negociacion import ErrorNegociacion
 
 router = APIRouter(prefix="/contratos", tags=["Firma electrónica"])
 
-MAX_FIRMAS_REQUERIDAS = 10
-
 
 def _resultado(cobertura: float) -> str:
     if cobertura >= 0.9:
@@ -119,9 +117,8 @@ def cargar_final(
     db: DbSession,
     usuario: UsuarioActual,
     archivo: Annotated[UploadFile, File(description="Versión final negociada del contrato, en PDF")],
-    firmas_requeridas: Annotated[int, Form(ge=1, le=MAX_FIRMAS_REQUERIDAS)] = 2,
 ):
-    """Carga la versión final del contrato que se va a firmar (reemplaza a la anterior)."""
+    """Carga la versión final del contrato que se va a firmar (reemplaza a la anterior mientras no esté firmada)."""
     contrato = _obtener_propio(db, id_contrato, usuario)[0]
     contenido = _leer_pdf(archivo)
     try:
@@ -129,12 +126,10 @@ def cargar_final(
             db, request, usuario, contrato,
             contenido=contenido,
             nombre_archivo=archivo.filename or "contrato_final.pdf",
-            firmas_requeridas=firmas_requeridas,
         )
     except (ErrorFirma, ErrorNegociacion) as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error))
     return _salida(db, usuario, contrato, documento)
-
 
 @router.post("/{id_contrato}/firma/firmar", response_model=DocumentoFirmaSalida)
 def firmar(

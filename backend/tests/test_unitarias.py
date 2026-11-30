@@ -8,7 +8,7 @@ from app.security import crear_token, decodificar_token, hash_clave, verificar_c
 from app.services.analisis import _calcular_puntaje
 from app.services.firma_pdf import caja_firma, cobertura_texto
 from app.services.fragmentacion import contar_articulos, fragmentar
-from app.services.segmentacion import Linea, es_encabezado, segmentar
+from app.services.segmentacion import Linea, es_encabezado, limpiar_simbolos, segmentar
 
 
 # --------------------------------------------------------------- seguridad
@@ -63,6 +63,12 @@ def test_segmenta_por_clausulas_y_descarta_numeros_de_pagina():
     assert "cinco secciones" in clausulas[1].contenido
     assert all(c.numero_orden == i for i, c in enumerate(clausulas, start=1))
     assert all(0 <= r["x0"] <= r["x1"] for c in clausulas for r in c.coordenadas)
+
+def test_vinetas_de_simbolos_se_convierten_en_vinetas_normales():
+    assert limpiar_simbolos("\uf0b7 Ejecutar el servicio") == "• Ejecutar el servicio"
+    clausula = segmentar(_lineas(["PRIMERA.- OBJETO del contrato de servicios", "\uf0a7 Entregar informes",
+                                  "SEGUNDA.- PAGO mensual al prestador del servicio"]))[0]
+    assert "\uf0a7" not in clausula.contenido and "• Entregar informes" in clausula.contenido
 
 
 # ----------------------------------------------------------- fragmentación

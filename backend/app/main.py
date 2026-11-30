@@ -4,9 +4,22 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.db import engine
-from app.routers import administracion, autenticacion, contratos, corpus, firmas
+from app.errores import registrar_manejadores
+from app.routers import (
+    admin_evaluacion,
+    admin_parametros,
+    admin_usuarios,
+    administracion,
+    autenticacion,
+    contratos,
+    corpus,
+    estadisticas,
+    firmas,
+    hitos,
+)
 
-app = FastAPI(title="Detección de Riesgos Contractuales API", version="0.8.0")
+app = FastAPI(title="Detección de Riesgos Contractuales API", version="0.9.4")
+registrar_manejadores(app)  # antes de CORS: así las respuestas de error también llevan los encabezados CORS
 
 app.add_middleware(
     CORSMiddleware,
@@ -19,7 +32,12 @@ app.add_middleware(
 app.include_router(autenticacion.router)
 app.include_router(contratos.router)
 app.include_router(firmas.router)
+app.include_router(hitos.router)
 app.include_router(administracion.router)
+app.include_router(admin_usuarios.router)
+app.include_router(admin_parametros.router)
+app.include_router(estadisticas.router)
+app.include_router(admin_evaluacion.router)
 app.include_router(corpus.router)
 
 

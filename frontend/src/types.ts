@@ -20,7 +20,22 @@ export interface RegistroDatos {
   nombre_empresa: string;
   ruc_empresa: string;
 }
+export type ProveedorIdentidad = "GOOGLE";
 
+export interface ProveedoresAcceso {
+  google_client_id: string | null;
+}
+
+/** Respuesta de /auth/externo: sesión abierta o falta elegir el tipo de cuenta. */
+export interface AccesoExterno {
+  estado: "SESION" | "REGISTRO";
+  access_token: string | null;
+  token_registro: string | null;
+  proveedor: ProveedorIdentidad;
+  correo: string | null;
+  nombres: string | null;
+  apellidos: string | null;
+}
 export type EstadoAnalisis = "CARGADO" | "PROCESANDO" | "ANALIZADO" | "ERROR";
 
 export interface Contrato {
@@ -169,6 +184,65 @@ export interface ResumenAdministracion {
   accesos_fallidos_hoy: number;
 }
 
+// ------------------------------------------------ administración de usuarios
+export interface UsuarioAdmin {
+  id_usuario: number;
+  correo: string;
+  nombres: string;
+  apellidos: string;
+  rol: { codigo: Rol; nombre: string };
+  nombre_empresa: string | null;
+  ruc_empresa: string | null;
+  estado: "A" | "I";
+  fecha_creacion: string;
+  fecha_ultimo_acceso: string | null;
+  acceso_google: boolean;
+  contratos: number;
+}
+
+export interface PaginaUsuarios {
+  elementos: UsuarioAdmin[];
+  total: number;
+  pagina: number;
+  tamanio: number;
+  totales: {
+    total: number;
+    activos: number;
+    inactivos: number;
+    por_rol: Partial<Record<Rol, number>>;
+  };
+}
+
+export interface UsuarioAdminDetalle extends UsuarioAdmin {
+  contratos_analizados: number;
+  contratos_firmados: number;
+  actividad: EventoAuditoria[];
+}
+
+// ------------------------------------------------ parámetros del sistema
+export type TipoDatoParametro = "TEXTO" | "ENTERO" | "DECIMAL" | "BOOLEANO";
+
+export interface Parametro {
+  id_parametro: number;
+  codigo: string;
+  nombre: string;
+  descripcion: string | null;
+  valor: string;
+  tipo_dato: TipoDatoParametro;
+  grupo: OpcionCatalogo;
+  valor_minimo: number | null;
+  valor_maximo: number | null;
+  editable: boolean;
+  fecha_modificacion: string | null;
+  modificado_por: string | null;
+}
+
+export interface CambioParametro {
+  fecha_evento: string;
+  correo_usuario: string | null;
+  valor_anterior: string | null;
+  valor_nuevo: string | null;
+}
 // ------------------------------------------------ corpus legal (RAG)
 export interface DocumentoRag {
   id_documento: number;
@@ -258,4 +332,202 @@ export interface DocumentoFirma {
   raices_confianza: number;
   firmas: FirmaDocumento[];
   cambios: CambioAcordado[] | null;
+}
+
+// ------------------------------------------------------------ fechas clave
+export type CodigoTipoHito = "PAGO" | "ENTREGA" | "VENCIMIENTO" | "RENOVACION" | "OBLIGACION";
+
+/** Fecha u obligación crítica extraída de una cláusula. */
+export interface Hito {
+  id_hito: number;
+  tipo: { codigo: CodigoTipoHito; nombre: string };
+  descripcion: string;
+  fecha_limite: string | null; // AAAA-MM-DD
+  cumplido: boolean;
+  fecha_cumplimiento: string | null;
+  id_clausula: number;
+  numero_clausula: number;
+  titulo_clausula: string | null;
+}
+
+export interface HitoProximo extends Hito {
+  id_contrato: number;
+  nombre_contrato: string;
+  dias_restantes: number;
+}
+
+export interface HitosContrato {
+  dias_alerta: number;
+  hitos: Hito[];
+}
+
+
+// ------------------------------------------------ estadísticas (Avance 9.3)
+export interface ConteoCategoria {
+  codigo: string;
+  nombre: string;
+  cantidad: number;
+  color: string | null;
+}
+
+export interface PuntoSerie {
+  inicio: string;
+  contratos: number;
+  analizados: number;
+  riesgo_promedio: number | null;
+  usuarios_nuevos: number | null;
+}
+
+export interface NormaCitada {
+  titulo: string;
+  articulo: string | null;
+  citas: number;
+}
+
+export interface Estadisticas {
+  alcance: "PROPIO" | "SISTEMA";
+  desde: string;
+  hasta: string;
+  granularidad: "DIA" | "SEMANA" | "MES";
+  indicadores: {
+    contratos: number;
+    analizados: number;
+    con_error: number;
+    puntaje_promedio: number | null;
+    clausulas: number;
+    clausulas_alto: number;
+    clausulas_medio: number;
+    clausulas_con_respaldo: number;
+    propuestas: number;
+    propuestas_aceptadas: number;
+    propuestas_rechazadas: number;
+    contratos_firmados: number;
+    hitos_pendientes: number;
+    hitos_vencidos: number;
+    tiempo_promedio_ms: number | null;
+    tiempo_p95_ms: number | null;
+  };
+  serie: PuntoSerie[];
+  niveles_contrato: ConteoCategoria[];
+  niveles_clausula: ConteoCategoria[];
+  categorias_riesgo: ConteoCategoria[];
+  tipos_contrato: ConteoCategoria[];
+  propuestas: ConteoCategoria[];
+  cobertura_condiciones: ConteoCategoria[];
+  normas_citadas: NormaCitada[];
+  sistema: {
+    usuarios_nuevos: number;
+    usuarios_con_acceso: number;
+    accesos_fallidos: number;
+    contratos_por_rol: ConteoCategoria[];
+  } | null;
+}
+
+// ------------------------------------------------ evaluación del modelo (Avance 9.4)
+export type NivelCodigo = "ALTO" | "MEDIO" | "BAJO";
+
+export interface CasoEvaluacion {
+  id_caso: number;
+  codigo: string;
+  titulo: string | null;
+  texto: string;
+  papel: OpcionCatalogo;
+  tipo_contrato: OpcionCatalogo | null;
+  nivel_esperado: OpcionCatalogo;
+  categoria_esperada: OpcionCatalogo | null;
+  documento_esperado: string | null;
+  articulo_esperado: string | null;
+  fuente: string | null;
+  validado_por: string | null;
+  observacion: string | null;
+  fecha_creacion: string;
+}
+
+export interface OpcionesEvaluacion {
+  papeles: OpcionCatalogo[];
+  tipos_contrato: OpcionCatalogo[];
+  niveles: OpcionCatalogo[];
+  categorias: OpcionCatalogo[];
+  modelo_llm: string;
+  modelo_embedding: string;
+  top_k: number;
+  similitud_minima: number;
+  casos_activos: number;
+  documentos_corpus: number;
+}
+
+export interface MetricaNivel {
+  precision: number | null;
+  recall: number | null;
+  f1: number | null;
+  soporte: number;
+}
+
+export interface MetricasEvaluacion {
+  casos: number;
+  evaluados: number;
+  con_error: number;
+  exactitud: number | null;
+  f1_macro: number | null;
+  kappa: number | null;
+  por_nivel: Record<NivelCodigo, MetricaNivel>;
+  matriz: Record<NivelCodigo, Record<NivelCodigo, number>>;
+  deteccion: { precision: number | null; recall: number | null; f1: number | null; falsos_negativos: number; falsos_positivos: number };
+  categoria: { evaluados: number; aciertos: number; exactitud: number | null };
+  rag: {
+    con_contexto: number | null;
+    con_citas: number | null;
+    citas_invalidas: number;
+    recuperacion: { evaluados: number; aciertos: number; tasa: number | null };
+  };
+  tiempo: { promedio_ms: number | null; p95_ms: number | null };
+}
+
+export interface EjecucionEvaluacion {
+  id_ejecucion: number;
+  estado: OpcionCatalogo;
+  descripcion: string;
+  usa_rag: boolean;
+  modelo_llm: string;
+  modelo_embedding: string;
+  top_k: number;
+  similitud_minima: number;
+  total_casos: number;
+  casos_procesados: number;
+  metricas: MetricasEvaluacion | null;
+  fecha_inicio: string;
+  fecha_fin: string | null;
+  tiempo_total_ms: number | null;
+  mensaje_error: string | null;
+}
+
+export interface FragmentoEvaluado {
+  documento: string;
+  articulo: string | null;
+  similitud: number;
+  citado: boolean;
+}
+
+export interface ResultadoCaso {
+  id_caso: number;
+  codigo: string;
+  titulo: string | null;
+  texto: string;
+  esperado: NivelCodigo;
+  obtenido: NivelCodigo | null;
+  acierto: boolean | null;
+  categoria_esperada: string | null;
+  categoria_obtenida: string | null;
+  explicacion: string | null;
+  fragmentos: FragmentoEvaluado[];
+  citas_invalidas: number;
+  documento_esperado: string | null;
+  articulo_esperado: string | null;
+  recuperacion_correcta: boolean | null;
+  tiempo_ms: number | null;
+  error: string | null;
+}
+
+export interface EjecucionDetalle extends EjecucionEvaluacion {
+  resultados: ResultadoCaso[];
 }

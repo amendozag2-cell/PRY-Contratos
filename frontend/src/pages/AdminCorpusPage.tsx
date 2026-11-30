@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { EncabezadoPagina } from "../components/Layout";
 import { api, getErrorMessage } from "../api/client";
 import type {
   DocumentoRag,
@@ -145,20 +145,14 @@ export default function AdminCorpusPage() {
   const paginasFrag = fragmentos ? Math.max(1, Math.ceil(fragmentos.total / TAMANIO_FRAGMENTOS)) : 1;
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      <header className="flex flex-wrap items-center justify-between gap-3 bg-white px-6 py-4 shadow-sm">
-        <h1 className="text-lg font-bold text-slate-800">Corpus legal (base de conocimiento RAG)</h1>
-        <div className="flex gap-2 text-sm">
-          <Link to="/admin/auditoria" className="rounded-lg border border-slate-300 px-3 py-1 hover:bg-slate-50">
-            Auditoría
-          </Link>
-          <Link to="/" className="rounded-lg border border-slate-300 px-3 py-1 hover:bg-slate-50">
-            ← Volver al panel
-          </Link>
-        </div>
-      </header>
+    <>
+      <EncabezadoPagina
+        migas={[{ texto: "Administración" }, { texto: "Corpus legal" }]}
+        titulo="Corpus legal"
+        descripcion="Base de conocimiento del RAG: leyes y reglamentos fragmentados por artículo y vectorizados en pgvector."
+      />
 
-      <main className="mx-auto max-w-6xl space-y-6 p-6">
+      <main className="space-y-6 px-6 py-6">
         {error && <p className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {aviso && <p className="rounded bg-green-50 p-3 text-sm text-green-700">{aviso}</p>}
 
@@ -344,6 +338,6 @@ export default function AdminCorpusPage() {
         onConfirmar={confirmarInactivar}
         onCancelar={() => setPorInactivar(null)}
       />
-    </div>
+    </>
   );
 }

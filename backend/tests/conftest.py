@@ -43,6 +43,9 @@ settings.openai_api_key = ""
 _temporal = RAIZ / ".pruebas_tmp"
 settings.directorio_archivos = str(_temporal / "storage")
 settings.directorio_confianza = str(_temporal / "confianza")
+# Sin consultas DNS de correos ni al proveedor real de Google
+settings.verificar_dominio_correo = False
+settings.google_client_id = "cliente-google-pruebas.apps.googleusercontent.com"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -57,6 +60,8 @@ from app.services.llm import (  # noqa: E402
     ContrapropuestaGenerada,
     CorreoGenerado,
     DiagnosticoClausula,
+    HitoExtraido,
+    HitosExtraidos,
     VerificacionCondicion,
 )
 
@@ -263,6 +268,14 @@ class LlmFalso:
         if formato is CorreoGenerado:
             return CorreoGenerado(asunto="Revisión del contrato de servicios",
                                   cuerpo="Estimado cliente:\n1. Cláusula de penalidad: proponemos un tope.\nSaludos.")
+        if formato is HitosExtraidos:
+            return HitosExtraidos(hitos=[
+                HitoExtraido(clausula=2, tipo="PAGO", descripcion="EL CONTRATANTE paga el valor acordado",
+                             fecha="2026-12-15"),
+                HitoExtraido(clausula=1, tipo="ENTREGA", descripcion="Entrega final del sitio web", fecha=None),
+                HitoExtraido(clausula=99, tipo="PAGO", descripcion="Cláusula inexistente", fecha=None),
+                HitoExtraido(clausula=4, tipo="VENCIMIENTO", descripcion="Fin del contrato", fecha="31/12/2026"),
+            ])
         raise AssertionError(f"Formato no esperado: {formato}")
 
 
@@ -274,6 +287,7 @@ def llm_falso(monkeypatch) -> LlmFalso:
     monkeypatch.setattr("app.services.analisis.clasificar_clausula", falso.clasificar)
     monkeypatch.setattr("app.services.analisis.generar_estructurado", falso.estructurado)
     monkeypatch.setattr("app.services.negociacion.generar_estructurado", falso.estructurado)
+    monkeypatch.setattr("app.services.hitos.generar_estructurado", falso.estructurado)
     return falso
 
 

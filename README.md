@@ -142,10 +142,10 @@ GitHub Actions ejecuta las pruebas del backend y la compilación del frontend en
 
 ## Firma electrónica
 
-- La versión final se firma en formato **PAdES**, con una firma incremental por cada parte.
-  Las firmas anteriores siguen siendo válidas.
-- El certificado `.p12` y su contraseña **solo se usan en memoria**. Se guardan únicamente los datos
-  públicos del certificado: titular, emisor, serie y vigencia.
+- La versión final se firma en formato **PAdES** con **una sola firma**: la del freelancer o la de la PYME.
+  Al firmar, el usuario confirma que todas las cláusulas quedaron aprobadas; desde ese momento la versión
+  firmada es la definitiva y el sistema no permite reemplazarla ni volver a firmarla.
+- También se puede firmar con **FirmaEC**: el usuario descarga el PDF, lo firma sin modificarlo y sube el archivo firmado.
 - La otra parte puede firmar con **FirmaEC**: descarga el PDF, lo firma y el usuario sube el archivo firmado.
 - **Confianza:** para que el sistema reconozca a una entidad de certificación (Banco Central, Security Data,
   etc.), sus certificados raíz deben estar en `backend/certificados_confianza/`

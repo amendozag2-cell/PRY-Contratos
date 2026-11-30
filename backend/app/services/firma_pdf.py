@@ -7,6 +7,9 @@
 - Verificación de todas las firmas del PDF: integridad (el documento no cambió después de
   firmar) y confianza (el certificado proviene de una entidad de certificación cargada en
   la carpeta de certificados de confianza).
+- Sello visible al estilo de FirmaEC (código QR con los datos de la firma y nombre del
+  firmante), ubicado sobre la línea de firma del titular en el contrato; si no se
+  encuentra, el sello va a la hoja de firmas del final.
 """
 
 import hashlib
@@ -30,7 +33,8 @@ from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.sign import fields, signers
 from pyhanko.sign.diff_analysis import ModificationLevel
 from pyhanko.sign.validation import validate_pdf_signature
-from pyhanko.stamp import TextStampStyle
+from pyhanko.pdf_utils.text import TextBoxStyle
+from pyhanko.stamp import QRStampStyle
 from pyhanko_certvalidator import ValidationContext
 from pyhanko_certvalidator.registry import SimpleCertificateStore
 
@@ -46,11 +50,46 @@ ANCHO_A4, ALTO_A4 = 595, 842
 CAJA_ANCHO, CAJA_ALTO = 240, 70
 MAX_CAJAS = 12
 
-ESTILO_SELLO = TextStampStyle(
-    stamp_text="Firmado electrónicamente por:\n%(signer)s\nFecha: %(ts)s",
-    timestamp_format="%d/%m/%Y %H:%M:%S %Z",
-    border_width=1,
+# Sello sobre la línea de firma del propio contrato
+PAGINAS_A_REVISAR = 3        # últimas páginas del contrato donde se busca la zona de firmas
+DISTANCIA_MAX_LINEA = 120    # puntos entre la raya de firma y el nombre del firmante
+LARGO_MIN_LINEA = 80         # una raya más corta no se considera línea de firma
+SELLO_ANCHO_MIN, SELLO_ANCHO_MAX = 200, 280
+SELLO_ALTO, SELLO_ALTO_MIN = 64, 44
+
+def _fuente_sello():
+    """Helvetica para el texto del sello; si la versión de pyHanko no la ofrece, se usa la fuente por defecto."""
+    try:
+        from pyhanko.pdf_utils.font.basic import SimpleFontEngineFactory
+        return SimpleFontEngineFactory("Helvetica", 0.5)
+    except ImportError:  # pragma: no cover - depende de la versión instalada
+        return None
+
+
+_FUENTE = _fuente_sello()
+
+# Sello al estilo de FirmaEC: código QR a la izquierda con los datos de la firma y el nombre
+# del firmante a la derecha. El contenido del QR llega en el parámetro "url" (ver _texto_qr).
+ESTILO_SELLO = QRStampStyle(
+    stamp_text="Validar en FirmaEC\nFirmado electrónicamente por:\n%(signer)s",
+    border_width=0,
+    text_box_style=TextBoxStyle(font=_FUENTE, font_size=9) if _FUENTE else TextBoxStyle(font_size=9),
 )
+
+
+def _texto_qr(nombre_titular: str, identificacion: str | None, motivo: str) -> str:
+    """Datos que guarda el código QR del sello: quién firmó, por qué, cuándo y dónde validarlo."""
+    ahora = datetime.now(timezone.utc).astimezone()
+    lineas = [f"FIRMADO POR: {nombre_titular}"]
+    if identificacion:
+        lineas.append(f"IDENTIFICACION: {identificacion}")
+    lineas += [
+        f"RAZON: {motivo}",
+        "LOCALIZACION: Ecuador",
+        f"FECHA: {ahora.isoformat(timespec='seconds')}",
+        "VALIDAR CON: FirmaEC",
+    ]
+    return "\n".join(lineas)
 
 
 class ErrorFirma(Exception):
@@ -207,9 +246,10 @@ def preparar_documento(contenido: bytes, nombre_contrato: str) -> bytes:
         pagina.insert_textbox(
             pymupdf.Rect(50, 85, ANCHO_A4 - 50, 170),
             f"Contrato: {nombre_contrato}\n"
-            "Las firmas de esta hoja son firmas electrónicas avanzadas en formato PAdES, "
-            "embebidas en el archivo. Su validez se comprueba abriendo el PDF en un lector "
-            "de firmas (FirmaEC, Adobe Acrobat) y no por la imagen del sello.",
+            "Las firmas de este documento son firmas electrónicas avanzadas en formato PAdES, "
+            "embebidas en el archivo. El sello aparece sobre la línea de firma del contrato o, "
+            "si no se encuentra, en esta hoja. Su validez se comprueba abriendo el PDF en un "
+            "lector de firmas (FirmaEC, Adobe Acrobat) y no por la imagen del sello.",
             fontsize=9, fontname="helv",
         )
         return documento.tobytes(garbage=3, deflate=True)
@@ -225,9 +265,130 @@ def caja_firma(numero: int) -> tuple[int, int, int, int] | None:
     return (x1, y2 - CAJA_ALTO, x1 + CAJA_ANCHO, y2)
 
 
+# ------------------------------------------------- sello sobre la línea de firma
+def _tokens_con_posicion(pagina: "pymupdf.Page") -> list[tuple[str, "pymupdf.Rect"]]:
+    """Palabras de la página normalizadas (minúsculas, sin tildes) con su rectángulo."""
+    resultado = []
+    for x0, y0, x1, y1, palabra, *_ in pagina.get_text("words", sort=True):
+        for token in _palabras(palabra):
+            resultado.append((token, pymupdf.Rect(x0, y0, x1, y1)))
+    return resultado
+
+
+def _buscar_firmante(tokens: list[tuple[str, "pymupdf.Rect"]], nombre: str,
+                     identificacion: str | None) -> "pymupdf.Rect | None":
+    """Rectángulo del nombre del firmante (en cualquier orden de nombres y apellidos) o de su cédula.
+
+    Si aparece varias veces, se toma la última: la zona de firmas suele estar al final del contrato.
+    """
+    buscadas = _palabras(nombre)
+    encontrado = None
+    if len(buscadas) >= 2:
+        largo = len(buscadas)
+        conjunto = sorted(buscadas)
+        for i in range(len(tokens) - largo + 1):
+            ventana = tokens[i:i + largo]
+            if sorted(t for t, _ in ventana) == conjunto:
+                rect = pymupdf.Rect(ventana[0][1])
+                for _, r in ventana[1:]:
+                    rect |= r
+                encontrado = rect
+    if encontrado is None and identificacion:
+        for token, rect in tokens:
+            if token == identificacion:
+                encontrado = pymupdf.Rect(rect)
+    return encontrado
+
+
+def _lineas_horizontales(pagina: "pymupdf.Page") -> list["pymupdf.Rect"]:
+    """Rayas de firma: líneas dibujadas, rectángulos muy delgados o texto de guiones bajos (____)."""
+    lineas = []
+    for trazo in pagina.get_drawings():
+        for item in trazo.get("items", []):
+            if item[0] == "l":
+                p1, p2 = item[1], item[2]
+                if abs(p1.y - p2.y) <= 1.5 and abs(p2.x - p1.x) >= LARGO_MIN_LINEA:
+                    y = (p1.y + p2.y) / 2
+                    lineas.append(pymupdf.Rect(min(p1.x, p2.x), y, max(p1.x, p2.x), y))
+            elif item[0] == "re":
+                rect = item[1]
+                if rect.height <= 3 and rect.width >= LARGO_MIN_LINEA:
+                    y = (rect.y0 + rect.y1) / 2
+                    lineas.append(pymupdf.Rect(rect.x0, y, rect.x1, y))
+    for x0, y0, x1, y1, palabra, *_ in pagina.get_text("words"):
+        if set(palabra) == {"_"} and x1 - x0 >= LARGO_MIN_LINEA:
+            lineas.append(pymupdf.Rect(x0, y1, x1, y1))
+    return lineas
+
+
+def _caja_sobre_linea(pagina: "pymupdf.Page", ancla: "pymupdf.Rect",
+                      lineas: list["pymupdf.Rect"]) -> "pymupdf.Rect | None":
+    """Caja del sello justo encima de la raya más cercana sobre el nombre, sin tapar texto."""
+    candidatas = [
+        linea for linea in lineas
+        if linea.y0 <= ancla.y0 + 1 and ancla.y0 - linea.y0 <= DISTANCIA_MAX_LINEA
+        and linea.x0 - 60 <= ancla.x0 <= linea.x1  # la raya está en la misma columna que el nombre
+    ]
+    if not candidatas:
+        return None
+    linea = max(candidatas, key=lambda r: r.y0)  # la más cercana por encima
+
+    ancho = min(max(linea.width, SELLO_ANCHO_MIN), SELLO_ANCHO_MAX)
+    x0 = max(linea.x0, 5)
+    x1 = min(x0 + ancho, pagina.rect.width - 5)
+    y1 = linea.y0 - 2
+    caja = pymupdf.Rect(x0, max(y1 - SELLO_ALTO, 5), x1, y1)
+
+    # Si hay texto encima de la raya (por ejemplo el final de una cláusula), el sello se achica para no taparlo
+    for x_0, y_0, x_1, y_1, *_ in pagina.get_text("words", clip=caja):
+        if pymupdf.Rect(x_0, y_0, x_1, y_1).intersects(caja):
+            caja.y0 = max(caja.y0, y_1 + 2)
+    if caja.height < SELLO_ALTO_MIN:
+        return None
+    return caja
+
+
+def ubicar_linea_firma(contenido: bytes, nombre: str,
+                       identificacion: str | None) -> tuple[int, tuple[int, int, int, int]] | None:
+    """Busca en las últimas páginas del contrato la línea de firma del titular del certificado.
+
+    Ubica el nombre del firmante (o su cédula), toma la raya horizontal que está encima y devuelve
+    (índice de página, caja en coordenadas PDF: x1, y1, x2, y2 desde abajo a la izquierda).
+    Devuelve None si no la encuentra; entonces el sello va a la hoja de firmas.
+    """
+    try:
+        documento = pymupdf.open("pdf", contenido)
+    except Exception:
+        return None
+    with documento:
+        ultima = len(documento) - 1
+        if ultima >= 0 and TITULO_HOJA in documento[ultima].get_text():
+            ultima -= 1  # la hoja de firmas no es parte del contrato
+        for indice in range(ultima, max(ultima - PAGINAS_A_REVISAR, -1), -1):
+            pagina = documento[indice]
+            if pagina.rotation:  # en páginas giradas las coordenadas no corresponden
+                continue
+            tokens = _tokens_con_posicion(pagina)
+            ancla = _buscar_firmante(tokens, nombre, identificacion)
+            if ancla is None:
+                continue
+            caja = _caja_sobre_linea(pagina, ancla, _lineas_horizontales(pagina))
+            if caja is None:
+                continue
+            # PyMuPDF mide desde arriba; el PDF (y pyHanko) desde abajo a la izquierda
+            en_pdf = caja * pagina.transformation_matrix
+            en_pdf.normalize()
+            return indice, (round(en_pdf.x0), round(en_pdf.y0), round(en_pdf.x1), round(en_pdf.y1))
+    return None
+
+
+# ------------------------------------------------------------------ firma
 def firmar_pdf(contenido: bytes, cargado: CertificadoCargado, *, motivo: str, nombre_campo: str,
-               caja: tuple[int, int, int, int] | None) -> bytes:
-    """Firma el PDF (PAdES) como actualización incremental y devuelve el PDF firmado."""
+               caja: tuple[int, int, int, int] | None, pagina: int = -1) -> bytes:
+    """Firma el PDF (PAdES) como actualización incremental y devuelve el PDF firmado.
+
+    `pagina` es el índice (desde 0) donde va el sello; -1 es la última página (la hoja de firmas).
+    """
     metadatos = signers.PdfSignatureMetadata(
         field_name=nombre_campo,
         reason=motivo,
@@ -235,7 +396,7 @@ def firmar_pdf(contenido: bytes, cargado: CertificadoCargado, *, motivo: str, no
         md_algorithm="sha256",
         subfilter=fields.SigSeedSubFilter.PADES,
     )
-    campo = fields.SigFieldSpec(sig_field_name=nombre_campo, on_page=-1, box=caja) if caja else None
+    campo = fields.SigFieldSpec(sig_field_name=nombre_campo, on_page=pagina, box=caja) if caja else None
     firmador = signers.PdfSigner(
         metadatos, signer=cargado.firmante,
         stamp_style=ESTILO_SELLO if caja else None,
@@ -244,7 +405,9 @@ def firmar_pdf(contenido: bytes, cargado: CertificadoCargado, *, motivo: str, no
     try:
         escritor = IncrementalPdfFileWriter(BytesIO(contenido), strict=False)
         salida = BytesIO()
-        firmador.sign_pdf(escritor, output=salida)
+        parametros = {"url": _texto_qr(cargado.datos.nombre_titular, cargado.datos.identificacion_titular,
+                                      motivo)} if caja else None
+        firmador.sign_pdf(escritor, output=salida, appearance_text_params=parametros)
     except ErrorFirma:
         raise
     except Exception as error:

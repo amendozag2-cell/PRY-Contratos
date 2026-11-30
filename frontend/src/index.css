@@ -1,1 +1,352 @@
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
+
+/* ------------------------------------------------------------------ Tema
+   Paleta, tipografía y radios del sistema. Al redefinir las variables de Tailwind,
+   todas las pantallas toman el mismo estilo sin cambiar sus clases. */
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  /* Azul cobalto institucional (acciones principales y enlaces) */
+  --color-blue-50: #eef3ff;
+  --color-blue-100: #dce6fe;
+  --color-blue-200: #bccffd;
+  --color-blue-300: #8eaffb;
+  --color-blue-400: #5a85f6;
+  --color-blue-500: #3563ec;
+  --color-blue-600: #1f4bd8;
+  --color-blue-700: #1a3cb0;
+  --color-blue-800: #1b358c;
+  --color-blue-900: #1c3170;
+
+  /* Fondo de la aplicación y barra lateral */
+  --color-slate-100: #eef1f5;
+  --color-panel: #0b1426;
+  --color-panel-borde: #1c2840;
+
+  /* Radios más sobrios */
+  --radius-md: 0.3125rem;
+  --radius-lg: 0.4375rem;
+  --radius-xl: 0.5625rem;
+  --radius-2xl: 0.75rem;
+}
+
+/* --------------------------------------------------------- Componentes */
+@layer components {
+  .card {
+    @apply rounded-xl border border-slate-200;
+    background-color: var(--superficie);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+  }
+  .kicker {
+    @apply font-mono text-[11px] font-medium tracking-[0.08em] text-slate-500 uppercase;
+  }
+  .etiqueta {
+    @apply mb-1.5 block text-[13px] font-medium text-slate-700;
+  }
+  .campo {
+    @apply w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400;
+    background-color: var(--superficie);
+  }
+  .btn-primario {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 bg-blue-600 text-white hover:bg-blue-500;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 2px rgb(15 23 42 / 0.15);
+  }
+  .btn-secundario {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 border border-slate-300 text-slate-700 hover:border-slate-400 hover:bg-slate-50;
+    background-color: var(--superficie);
+  }
+  .btn-fantasma {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900;
+  }
+  .btn-peligro {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 border border-red-200 text-red-700 hover:border-red-300 hover:bg-red-50;
+    background-color: var(--superficie);
+  }
+  /* Campos sobre fondo oscuro (pantallas de acceso) */
+  .campo-oscuro {
+    @apply w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 transition-colors hover:border-white/20;
+  }
+  .etiqueta-oscura {
+    @apply mb-1.5 block text-[13px] font-medium text-slate-300;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium;
+  }
+}
+
+/* ------------------------------------------------------------- Base
+   Reglas sin capa: tienen prioridad sobre las utilidades y unifican el aspecto
+   de las pantallas existentes (tarjetas, tablas, campos y botones). */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+:root {
+  --superficie: #ffffff;
+}
+
+body {
+  background-color: #1d2432;
+  color: var(--color-slate-800);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background-color: var(--color-blue-100);
+  color: var(--color-blue-900);
+}
+
+/* Tarjetas: borde fino en lugar de sombra difusa */
+.shadow,
+.shadow-sm {
+  box-shadow: 0 0 0 1px rgb(15 23 42 / 0.07), 0 1px 2px rgb(15 23 42 / 0.05);
+}
+
+/* Encabezados de tabla en estilo técnico */
+thead.bg-slate-50 th,
+thead th {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--color-slate-500);
+  white-space: nowrap;
+}
+
+thead.bg-slate-50 {
+  background-color: var(--color-slate-50);
+  border-bottom: 1px solid var(--color-slate-200);
+}
+
+tbody tr {
+  transition: background-color 120ms ease;
+}
+
+/* Campos de formulario */
+:where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), select, textarea):focus {
+  outline: none;
+  border-color: var(--color-blue-500);
+  box-shadow: 0 0 0 3px rgb(31 75 216 / 0.14);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--color-blue-600);
+}
+
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--color-blue-500);
+  outline-offset: 2px;
+}
+
+/* Barras de desplazamiento discretas */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c5ccd8 transparent;
+}
+
+/* Fondo con retícula para los paneles de marca */
+.reticula {
+  background-image:
+    linear-gradient(rgb(148 163 184 / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(148 163 184 / 0.07) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Campos oscuros: foco y estado inválido */
+.campo-oscuro:focus {
+  border-color: var(--color-blue-400);
+  background-color: rgb(255 255 255 / 0.06);
+  box-shadow: 0 0 0 3px rgb(90 133 246 / 0.22);
+}
+.campo-oscuro[aria-invalid="true"] {
+  border-color: rgb(248 113 113 / 0.7);
+}
+
+/* Línea de escaneo del ejemplo de análisis */
+@keyframes escaneo {
+  0% { transform: translateY(-100%); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(100%); opacity: 0; }
+}
+.linea-escaneo {
+  animation: escaneo 2.6s ease-in-out infinite;
+}
+@keyframes aparecer {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.aparecer {
+  animation: aparecer 260ms ease-out both;
+}
+
+/* =====================================================================
+   TEMA OSCURO SUAVE (todo lo que está dentro de .tema-app)
+   Gris azulado («penumbra»): ni blanco que deslumbre ni negro total.
+   Se redefinen los colores de Tailwind solo en esta zona, así las pantallas
+   cambian sin tocar sus clases. La escala slate se invierte (50 = fondo,
+   900 = texto más claro) y los tonos claros de los colores de estado pasan
+   a ser tintes suaves.
+   ===================================================================== */
+.tema-app {
+  color-scheme: dark;
+  --superficie: #262f40;
+
+  --color-slate-50: #222a39;
+  --color-slate-100: #2c3647;
+  --color-slate-200: #384357;
+  --color-slate-300: #48546b;
+  --color-slate-400: #7b879d;
+  --color-slate-500: #96a1b6;
+  --color-slate-600: #aeb8ca;
+  --color-slate-700: #c3ccdb;
+  --color-slate-800: #d4dbe6;
+  --color-slate-900: #e4e9f1;
+  --color-slate-950: #eef1f6;
+
+  --color-blue-50: #2a3552;
+  --color-blue-100: #30405f;
+  --color-blue-200: #3e5079;
+  --color-blue-300: #52689c;
+  --color-blue-500: #6d8cf0;
+  --color-blue-600: #5878e4;
+  --color-blue-700: #aabdf6;
+  --color-blue-800: #c7d4f9;
+
+  --color-red-50: #3b2c35;
+  --color-red-100: #46323d;
+  --color-red-200: #5f3d4a;
+  --color-red-300: #78495a;
+  --color-red-700: #f0a4ae;
+  --color-red-800: #f6c8ce;
+
+  --color-amber-50: #3a3529;
+  --color-amber-100: #463f2e;
+  --color-amber-200: #605438;
+  --color-amber-700: #e9c47e;
+  --color-amber-800: #f1d8a6;
+
+  --color-green-50: #273a32;
+  --color-green-100: #2d4439;
+  --color-green-200: #385744;
+  --color-green-300: #456b53;
+  --color-green-700: #97d8b0;
+  --color-green-800: #bfe8cd;
+
+  --color-emerald-50: #263a34;
+  --color-emerald-100: #2c463d;
+  --color-emerald-600: #6fcfa8;
+  --color-emerald-700: #9adcc0;
+
+  --color-teal-50: #26393b;
+  --color-teal-300: #3f6566;
+  --color-teal-700: #8fdbd0;
+
+  --color-purple-100: #3a3252;
+  --color-purple-800: #d9cdf7;
+
+  min-height: 100vh;
+  color: var(--color-slate-800);
+  background:
+    linear-gradient(rgb(200 210 230 / 0.025) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgb(200 210 230 / 0.025) 1px, transparent 1px) 0 0 / 40px 40px,
+    radial-gradient(1100px 560px at 8% -10%, rgb(88 120 228 / 0.14), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgb(139 115 210 / 0.08), transparent 60%),
+    #1d2432;
+  background-attachment: fixed;
+}
+
+/* Superficies: lo que era blanco pasa a ser un panel gris azulado */
+.tema-app .bg-white {
+  background-color: var(--superficie);
+}
+.tema-app .bg-white\/95 {
+  background-color: rgb(29 36 50 / 0.86);
+}
+
+/* Lo que era «negro» (pestaña activa, filtro «Todas») pasa a ser el color de acento,
+   para que el texto blanco siempre se lea */
+.tema-app .bg-slate-900,
+.tema-app .bg-slate-800 {
+  background-color: var(--color-blue-600);
+}
+.tema-app .border-slate-900 {
+  border-color: var(--color-blue-600);
+}
+
+/* Tarjetas con brillo superior sutil */
+.tema-app .card,
+.tema-app .shadow {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.03), transparent 45%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 8px 24px -16px rgb(0 0 0 / 0.55);
+}
+
+/* Botón principal */
+.tema-app .btn-primario {
+  background-image: linear-gradient(180deg, #6888ee, #5170dc);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 6px 18px -10px rgb(88 120 228 / 0.8);
+}
+.tema-app .btn-primario:hover:not(:disabled) {
+  background-image: linear-gradient(180deg, #7895f2, #5d7be2);
+}
+
+/* Etiquetas técnicas en azul suave */
+.tema-app .kicker {
+  color: #9db3d8;
+}
+
+/* Encabezado de página */
+.tema-app header.sticky {
+  border-bottom-color: #344056;
+  box-shadow: 0 1px 0 rgb(109 140 240 / 0.12);
+}
+
+/* Barras de desplazamiento */
+.tema-app * {
+  scrollbar-color: #48546b transparent;
+}
+
+/* =====================================================================
+   TEMA CLARO (todo lo que está dentro de .tema-claro)
+   Claro pero sin blanco puro: fondo gris perla y tarjetas marfil, para que no deslumbre.
+   ===================================================================== */
+.tema-claro {
+  --superficie: #fbfcfd;
+  min-height: 100vh;
+  color: var(--color-slate-800);
+  background:
+    linear-gradient(rgb(30 50 90 / 0.035) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgb(30 50 90 / 0.035) 1px, transparent 1px) 0 0 / 40px 40px,
+    radial-gradient(1100px 560px at 8% -10%, rgb(88 120 228 / 0.10), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgb(139 115 210 / 0.07), transparent 60%),
+    #e9edf3;
+  background-attachment: fixed;
+}
+.tema-claro .bg-white {
+  background-color: var(--superficie);
+}
+.tema-claro .bg-white\/95 {
+  background-color: rgb(244 246 250 / 0.88);
+}
+.tema-claro .card {
+  border-color: #d9dfe8;
+  box-shadow: 0 1px 2px rgb(30 41 59 / 0.05), 0 8px 24px -18px rgb(30 41 59 / 0.25);
+}
+.tema-claro .kicker {
+  color: #4f6a96;
+}
+
+/* Respeta a quien pidió reducir animaciones en su sistema */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
